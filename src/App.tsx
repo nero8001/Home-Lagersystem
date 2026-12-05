@@ -30,6 +30,7 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 type HouseholdOption = { id: string; name: string; role: string };
+type ShoppingEntry = { id: string; name: string; quantity: number; unit: string; location: string; completed: boolean; inventory_item_id: string | null };
 
 function InventoryApp({ user, householdId, householdName, households, onSwitchHousehold, onSignOut }: {
   user: User;
@@ -41,6 +42,10 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
 }) {
   const [language, setLanguage] = useState<Language>(() => readStored("lager-language", "de"));
   const [items, setItems] = useState<InventoryItem[]>(() => readStored("lager-items", demoItems));
+  const [shoppingEntries, setShoppingEntries] = useState<ShoppingEntry[]>([]);
+  const [shoppingName, setShoppingName] = useState("");
+  const [shoppingQuantity, setShoppingQuantity] = useState("1");
+  const [shoppingBusy, setShoppingBusy] = useState(false);
   const [categories, setCategories] = useState<Category[]>(() => readStored("lager-categories", demoCategories));
   const [cloudStatus, setCloudStatus] = useState<"loading" | "synced" | "error">("loading");
   const [cloudError, setCloudError] = useState("");
@@ -127,6 +132,43 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
       .subscribe();
     return () => { active = false; void client.removeChannel(channel); };
   }, [householdId, language]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const loadShopping = async () => {
+      const { data, error } = await supabase!.from("shopping_list_items").select("id,name,quantity,unit,location,completed,inventory_item_id").eq("household_id", householdId).order("created_at", { ascending: true });
+      if (!active) return;
+      if (error) { console.error("Shopping list load error", error); return; }
+      setShoppingEntries((data ?? []) as ShoppingEntry[]);
+    };
+    void loadShopping();
+    const channel = supabase.channel(`household-${householdId}-shopping`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "shopping_list_items", filter: `household_id=eq.${householdId}` }, () => { void loadShopping(); })
+      .subscribe();
+    return () => { active = false; void supabase!.removeChannel(channel); };
+  }, [householdId]);
+
+  async function addShoppingEntry(name: string, quantity = 1, unit = "Stück", location = "", inventoryItemId: string | null = null) {
+    if (!supabase || !name.trim()) return;
+    setShoppingBusy(true);
+    const { error } = await supabase.from("shopping_list_items").insert({ household_id: householdId, name: name.trim(), quantity: Math.max(1, quantity), unit, location: location || null, inventory_item_id: inventoryItemId });
+    setShoppingBusy(false);
+    if (error) window.alert(language === "de" ? `Artikel konnte nicht hinzugefügt werden: ${error.message}` : `Could not add item: ${error.message}`);
+    else { setShoppingName(""); setShoppingQuantity("1"); }
+  }
+
+  async function toggleShoppingEntry(entry: ShoppingEntry) {
+    if (!supabase) return;
+    const { error } = await supabase.from("shopping_list_items").update({ completed: !entry.completed, updated_at: new Date().toISOString() }).eq("id", entry.id).eq("household_id", householdId);
+    if (error) window.alert(error.message);
+  }
+
+  async function deleteShoppingEntry(id: string) {
+    if (!supabase) return;
+    const { error } = await supabase.from("shopping_list_items").delete().eq("id", id).eq("household_id", householdId);
+    if (error) window.alert(error.message);
+  }
 
   async function persistItem(item: InventoryItem) {
     if (!supabase) return;
@@ -569,7 +611,15 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
             </div>
           </>}
 
-          {page === "shopping" && <section className="panel coming-panel"><div className="coming-icon"><ShoppingCart size={27}/></div><h1>{tr("shopping")}</h1><p>{tr("shoppingHint")}</p><span className="coming-tag">{tr("comingSoon")}</span></section>}
+          {page === "shopping" && <>
+            <div className="page-heading"><div><div className="eyebrow">{tr("shopping").toUpperCase()}</div><h1>{tr("shopping")}</h1><p>{language === "de" ? "Alles für den nächsten Einkauf – gemeinsam im Haushalt synchronisiert." : "Everything for your next shop, synced across your household."}</p></div><button className="secondary-button" type="button" disabled={shoppingBusy || !lowItems.length} onClick={() => { void Promise.all(lowItems.filter(item => !shoppingEntries.some(entry => entry.inventory_item_id === item.id && !entry.completed)).map(item => addShoppingEntry(item.name, Math.max(1, item.minQuantity - item.quantity), item.unit, item.location, item.id))); }}>{language === "de" ? "Nachkaufartikel übernehmen" : "Add restock items"} <Plus size={16}/></button></div>
+            <section className="panel full-panel shopping-panel">
+              <form className="shopping-add-form" onSubmit={event => { event.preventDefault(); void addShoppingEntry(shoppingName, Number(shoppingQuantity) || 1); }}><label>{language === "de" ? "Artikel" : "Item"}<input required value={shoppingName} onChange={event => setShoppingName(event.target.value)} placeholder={language === "de" ? "z. B. Milch" : "e.g. Milk"}/></label><label>{language === "de" ? "Menge" : "Quantity"}<input type="number" min="1" step="1" value={shoppingQuantity} onChange={event => setShoppingQuantity(event.target.value)}/></label><button className="primary-button" type="submit" disabled={shoppingBusy || !shoppingName.trim()}><Plus size={17}/>{language === "de" ? "Hinzufügen" : "Add"}</button></form>
+              <div className="shopping-list-heading"><h2>{language === "de" ? "Offen" : "To buy"}</h2><span>{shoppingEntries.filter(entry => !entry.completed).length}</span></div>
+              {shoppingEntries.filter(entry => !entry.completed).length ? <div className="shopping-entries">{shoppingEntries.filter(entry => !entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked={entry.completed} onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div>)}</div> : <div className="empty-state"><strong>{language === "de" ? "Deine Einkaufsliste ist leer." : "Your shopping list is empty."}</strong><small>{language === "de" ? "Füge Artikel manuell oder aus der Nachkaufübersicht hinzu." : "Add items manually or from the restock overview."}</small></div>}
+              {shoppingEntries.some(entry => entry.completed) && <><div className="shopping-list-heading completed-heading"><h2>{language === "de" ? "Erledigt" : "Completed"}</h2><span>{shoppingEntries.filter(entry => entry.completed).length}</span></div><div className="shopping-entries completed-entries">{shoppingEntries.filter(entry => entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div>)}</div></>}
+            </section>
+          </>}
 
           {page === "settings" && <><div className="page-heading"><div><div className="eyebrow">{tr("settings").toUpperCase()}</div><h1>{tr("settings")}</h1><p>{language === "de" ? "Passe deine Lagerverwaltung an." : "Customize your inventory app."}</p></div></div><section className="panel settings-panel"><div className="setting-row"><div><strong>{tr("language")}</strong><small>Deutsch / English</small></div><select value={language} onChange={e => setLanguage(e.target.value as Language)}><option value="de">Deutsch</option><option value="en">English</option></select></div><div className="setting-row"><div><strong>{tr("darkMode")}</strong><small>{language === "de" ? "Dunkle Oberfläche aktivieren" : "Enable dark appearance"}</small></div><button className="secondary-button" onClick={() => setDark(!dark)}>{dark ? <Sun size={17}/> : <Moon size={17}/>} {dark ? "Light" : "Dark"}</button></div><div className="setting-row"><div><strong>Produktbilder</strong><small>{language === "de" ? "Produktbilder in Suche und Vorschau anzeigen" : "Show product images in search and previews"}</small></div><label className="switch-control"><input type="checkbox" checked={showProductImages} onChange={e => setShowProductImages(e.target.checked)}/><span className="switch-slider"/></label></div><div className="setting-row"><div><strong>Supabase</strong><small>{language === "de" ? "Deine Daten werden mit diesem Haushalt synchronisiert." : "Your data is synced with this household."}</small></div><span className="connection-pill connected">Connected</span></div></section>
 <section className="panel settings-panel household-panel"><h2>{householdName}</h2><p>{language === "de" ? "Mitglieder und Zugriffsrechte dieses Haushalts verwalten." : "Manage this household's members and access."}</p>

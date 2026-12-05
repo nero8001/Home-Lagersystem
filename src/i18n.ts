@@ -19,7 +19,7 @@ const translations = {
     rootCategory: "Keine (Hauptkategorie)", addCategory: "Kategorie anlegen", emptyCategory: "Noch keine Kategorien vorhanden.",
     deleteConfirm: "Diesen Artikel wirklich löschen?", unit: "Einheit", pieces: "Stück",
     welcome: "Willkommen zurück", language: "Sprache", darkMode: "Dunkles Design",
-    comingSoon: "Kommt in einer späteren Version.", shoppingHint: "Die Einkaufsliste wird in einer der nächsten Versionen ergänzt.",
+    comingSoon: "Kommt in einer späteren Version.", shoppingHint: "Die Einkaufsliste wird mit deinem Haushalt synchronisiert.",
   },
   en: {
     dashboard: "Dashboard", inventory: "Inventory", categories: "Categories",
@@ -39,7 +39,7 @@ const translations = {
     rootCategory: "None (top-level)", addCategory: "Create category", emptyCategory: "No categories yet.",
     deleteConfirm: "Are you sure you want to delete this item?", unit: "Unit", pieces: "Pieces",
     welcome: "Welcome back", language: "Language", darkMode: "Dark appearance",
-    comingSoon: "Coming in a future version.", shoppingHint: "The shopping list will be added in a future version.",
+    comingSoon: "Coming in a future version.", shoppingHint: "Your shopping list syncs with your household.",
   },
 } satisfies Record<Language, Record<string, string>>;
 
