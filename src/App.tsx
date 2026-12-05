@@ -359,7 +359,7 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   function openEditItem(item: InventoryItem) {
     setEditingId(item.id);
     const { id: _id, updatedAt: _updatedAt, ...values } = item;
-    setForm({ ...values, quantity: String(values.quantity), minQuantity: String(values.minQuantity) });
+    setForm({ ...values, quantity: String(values.quantity), minQuantity: String(values.minQuantity), standardPurchaseQuantity: String(values.standardPurchaseQuantity) });
     setModalOpen(true);
   }
 
