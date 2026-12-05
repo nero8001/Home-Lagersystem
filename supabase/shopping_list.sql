@@ -24,3 +24,9 @@ do $$ begin
   alter publication supabase_realtime add table public.shopping_list_items;
 exception when duplicate_object then null;
 end $$;
+
+
+-- v0.8.1: Standardeinkaufsmenge je Lagerartikel (sichere Ergänzung bestehender Tabelle)
+alter table public.inventory_items
+  add column if not exists standard_purchase_quantity numeric not null default 1
+  check (standard_purchase_quantity > 0);

@@ -12,6 +12,7 @@ export type InventoryItem = {
   quantity: number;
   unit: string;
   minQuantity: number;
+  standardPurchaseQuantity: number;
   location: string;
   barcode: string;
   notes: string;
