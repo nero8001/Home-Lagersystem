@@ -46,6 +46,9 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   const [shoppingName, setShoppingName] = useState("");
   const [shoppingQuantity, setShoppingQuantity] = useState("1");
   const [shoppingBusy, setShoppingBusy] = useState(false);
+  const [shoppingEdit, setShoppingEdit] = useState<ShoppingEntry | null>(null);
+  const [shoppingEditName, setShoppingEditName] = useState("");
+  const [shoppingEditQuantity, setShoppingEditQuantity] = useState("1");
   const [categories, setCategories] = useState<Category[]>(() => readStored("lager-categories", demoCategories));
   const [cloudStatus, setCloudStatus] = useState<"loading" | "synced" | "error">("loading");
   const [cloudError, setCloudError] = useState("");
@@ -160,25 +163,38 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
 
   async function toggleShoppingEntry(entry: ShoppingEntry) {
     if (!supabase) return;
-    const { error } = await supabase.from("shopping_list_items").update({ completed: !entry.completed, updated_at: new Date().toISOString() }).eq("id", entry.id).eq("household_id", householdId);
+    const completed = !entry.completed;
+    const { error } = await supabase.from("shopping_list_items").update({ completed, updated_at: new Date().toISOString() }).eq("id", entry.id).eq("household_id", householdId);
     if (error) window.alert(error.message);
+    else setShoppingEntries(current => current.map(item => item.id === entry.id ? { ...item, completed } : item));
   }
 
-  async function editShoppingEntry(entry: ShoppingEntry) {
-    const nextName = window.prompt(language === "de" ? "Artikelname" : "Item name", entry.name);
-    if (nextName === null || !nextName.trim()) return;
-    const nextQuantity = window.prompt(language === "de" ? "Menge" : "Quantity", String(entry.quantity));
-    if (nextQuantity === null) return;
-    const quantity = Number(nextQuantity);
+  function editShoppingEntry(entry: ShoppingEntry) {
+    setShoppingEdit(entry);
+    setShoppingEditName(entry.name);
+    setShoppingEditQuantity(String(entry.quantity));
+  }
+
+  async function saveShoppingEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !shoppingEdit) return;
+    const quantity = Number(shoppingEditQuantity);
     if (!Number.isFinite(quantity) || quantity <= 0) { window.alert(language === "de" ? "Bitte eine Menge größer als 0 eingeben." : "Enter a quantity greater than 0."); return; }
-    const { error } = await supabase!.from("shopping_list_items").update({ name: nextName.trim(), quantity, updated_at: new Date().toISOString() }).eq("id", entry.id).eq("household_id", householdId);
+    const name = shoppingEdit.inventory_item_id ? shoppingEdit.name : shoppingEditName.trim();
+    if (!name) { window.alert(language === "de" ? "Bitte einen Artikelnamen eingeben." : "Enter an item name."); return; }
+    const { error } = await supabase.from("shopping_list_items").update({ name, quantity, updated_at: new Date().toISOString() }).eq("id", shoppingEdit.id).eq("household_id", householdId);
     if (error) window.alert(error.message);
+    else {
+      setShoppingEntries(current => current.map(item => item.id === shoppingEdit.id ? { ...item, name, quantity } : item));
+      setShoppingEdit(null);
+    }
   }
 
   async function deleteShoppingEntry(id: string) {
     if (!supabase) return;
     const { error } = await supabase.from("shopping_list_items").delete().eq("id", id).eq("household_id", householdId);
     if (error) window.alert(error.message);
+    else setShoppingEntries(current => current.filter(item => item.id !== id));
   }
 
   async function persistItem(item: InventoryItem) {
@@ -645,6 +661,7 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
         </div>
       </main>
 
+      {shoppingEdit && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setShoppingEdit(null); }}><form className="modal shopping-edit-modal" onSubmit={saveShoppingEdit}><div className="modal-header"><div><div className="eyebrow">{language === "de" ? "EINKAUFSLISTE" : "SHOPPING LIST"}</div><h2>{language === "de" ? "Eintrag bearbeiten" : "Edit item"}</h2></div><button type="button" className="icon-button" onClick={() => setShoppingEdit(null)} aria-label={language === "de" ? "Schließen" : "Close"}><X size={20}/></button></div><div className="form-grid">{!shoppingEdit.inventory_item_id && <label className="wide">{language === "de" ? "Artikelname" : "Item name"}<input required autoFocus value={shoppingEditName} onChange={event => setShoppingEditName(event.target.value)}/></label>}<label className="wide">{language === "de" ? "Menge" : "Quantity"}<input type="number" min="0.01" step="any" required value={shoppingEditQuantity} onChange={event => setShoppingEditQuantity(event.target.value)}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShoppingEdit(null)}>{tr("cancel")}</button><button className="primary-button" type="submit"><Check size={17}/>{tr("save")}</button></div></form></div>}
       {modalOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setModalOpen(false); }}><form className="modal" onSubmit={saveItem}><div className="modal-header"><div><div className="eyebrow">{editingId ? tr("edit") : tr("addItem")}</div><h2>{editingId ? tr("edit") : tr("addItem")}</h2></div><button type="button" className="icon-button" onClick={() => setModalOpen(false)}><X size={20}/></button></div><div className="form-grid"><div className="wide product-lookup"><label>{language === "de" ? "Produkt finden (Barcode oder Name)" : "Find product (barcode or name)"}<div className="product-search-row"><input value={productQuery} onChange={e => setProductQuery(e.target.value)} placeholder={language === "de" ? "Barcode oder z. B. Shampoo, PLA Basic …" : "Barcode or e.g. shampoo, PLA Basic …"}/><button type="button" className="secondary-button" onClick={() => { setScannerTarget("product-search"); setScannerOpen(true); }} aria-label={language === "de" ? "Barcode im Suchfeld scannen" : "Scan barcode in search"}><ScanBarcode size={17}/></button><button type="button" className="secondary-button" onClick={runProductSearch} disabled={productLoading}><Search size={16}/>{productLoading ? (language === "de" ? "Suche …" : "Searching …") : (language === "de" ? "Suchen" : "Search")}</button></div></label>{productError && <p className="product-search-message">{productError}</p>}{productHits.length > 0 && <div className="product-results">{productHits.map(hit => <button type="button" className="product-result" key={hit.id} onClick={() => chooseProduct(hit)}>{showProductImages && hit.image ? <img src={hit.image} alt="" loading="lazy"/> : <span className="product-result-placeholder"><Package size={18}/></span>}<span className="product-result-info"><strong>{hit.name}</strong><small>{[hit.brand, hit.quantity, hit.source].filter(Boolean).join(" · ")}</small>{hit.barcode && <small>EAN: {hit.barcode}</small>}</span><Check size={16}/></button>)}</div>}</div><label className="wide">{tr("name")} *<input required autoFocus value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={language === "de" ? "z. B. Küchenrolle" : "e.g. Paper towels"}/></label><label>{tr("category")}<select value={form.categoryId ?? ""} onChange={e => setForm({ ...form, categoryId: e.target.value || null })}><option value="">{tr("chooseCategory")}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.parentId ? "　↳ " : ""}{c.name}</option>)}</select></label><label>{tr("quantity")} ({tr("pieces")})<input type="number" min="0" step="1" value={form.quantity} onChange={e => setForm({ ...form, quantity: e.target.value })}/></label><label>{tr("minimum")}<input type="number" min="0" step="1" value={form.minQuantity} onChange={e => setForm({ ...form, minQuantity: e.target.value })}/></label><label>{language === "de" ? "Standardeinkaufsmenge" : "Default purchase quantity"}<input type="number" min="1" step="1" value={form.standardPurchaseQuantity} onChange={e => setForm({ ...form, standardPurchaseQuantity: e.target.value })}/></label><label>{tr("location")}<input value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} placeholder={language === "de" ? "z. B. Kellerregal" : "e.g. Basement shelf"}/></label><label className="wide">{tr("description")}<input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })}/></label><label className="wide">{tr("barcode")}<div className="barcode-entry"><input value={form.barcode} onChange={e => setForm({ ...form, barcode: e.target.value })} placeholder="EAN / UPC"/><button type="button" className="secondary-button barcode-scan-button" onClick={() => { setScannerTarget("item"); setScannerOpen(true); }}><ScanBarcode size={17}/>{language === "de" ? "Scannen" : "Scan"}</button></div></label><label className="wide">{tr("notes")}<textarea rows={2} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModalOpen(false)}>{tr("cancel")}</button><button className="primary-button" type="submit"><Check size={17}/>{editingId ? tr("save") : tr("create")}</button></div></form></div>}
       {scannerOpen && <BarcodeScanner language={language} onClose={() => setScannerOpen(false)} onDetected={handleBarcodeDetected}/>}
     </div>
