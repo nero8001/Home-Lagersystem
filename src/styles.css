@@ -383,3 +383,9 @@ tbody tr:last-child td{border-bottom:0}
 .shopping-entries { gap: 12px; }
 .shopping-entry { padding: 16px 18px; gap: 14px; }
 .shopping-entry .icon-button { flex: 0 0 auto; }
+
+/* v0.8.4: keep shopping actions aligned at the trailing edge */
+.shopping-entry{justify-content:initial}
+.shopping-entry .shopping-check{flex:1 1 auto;min-width:0}
+.shopping-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto}
+.shopping-actions .icon-button{flex:0 0 auto}

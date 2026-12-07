@@ -1,6 +1,15 @@
 # Lagerprogramm für Zuhause
 
-## Aktuelle Version: v0.8.0
+## Aktuelle Version: v0.8.4
+
+### v0.8.4 – Einkaufsliste und Navigation
+- Bearbeiten- und Löschen-Aktionen bleiben am rechten Rand ausgerichtet.
+- Einkauf übernehmen blockiert parallele Klicks, entfernt erfolgreich übernommene Einträge direkt und aktualisiert die installierte Liste; mehrere Einträge desselben Lagerartikels werden korrekt aufsummiert.
+- Die zuletzt geöffnete App-Seite bleibt nach einem Neuladen erhalten.
+
+### v0.8.3 – Einkauf übernehmen und Barcode
+- Abgehakte Einkäufe in den Lagerbestand übernehmen; vorhandene Mengen werden addiert, neue Artikel mit Standardwerten angelegt.
+- Barcode-Scan in der Einkaufsliste; Produktdaten wie PZN und Anmerkungen werden beim Übernehmen in den Lagerbestand mitgeführt.
 
 ### v0.8.0 – Einkaufsliste
 - Artikel manuell hinzufügen, als erledigt markieren und aus der Liste entfernen.

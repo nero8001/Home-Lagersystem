@@ -47,6 +47,7 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   const [shoppingQuantity, setShoppingQuantity] = useState("1");
   const [shoppingBarcode, setShoppingBarcode] = useState("");
   const [shoppingBusy, setShoppingBusy] = useState(false);
+  const shoppingTransferLock = useRef(false);
   const [shoppingEdit, setShoppingEdit] = useState<ShoppingEntry | null>(null);
   const [shoppingEditName, setShoppingEditName] = useState("");
   const [shoppingEditQuantity, setShoppingEditQuantity] = useState("1");
@@ -56,7 +57,11 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<string>>(() =>
     new Set(readStored<Category[]>("lager-categories", demoCategories).map(category => category.id))
   );
-  const [page, setPage] = useState<Page>("dashboard");
+  const [page, setPage] = useState<Page>(() => {
+    const saved = readStored<Page>("lager-current-page", "dashboard");
+    return ["dashboard", "inventory", "categories", "shopping", "settings"].includes(saved) ? saved : "dashboard";
+  });
+  useEffect(() => { localStorage.setItem("lager-current-page", JSON.stringify(page)); }, [page]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedLocation, setSelectedLocation] = useState("all");
@@ -194,15 +199,18 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   }
 
   async function takeShoppingIntoInventory() {
-    if (!supabase) return;
+    if (!supabase || shoppingTransferLock.current) return;
     const selected = shoppingEntries.filter(entry => entry.completed);
     if (!selected.length) return;
+    shoppingTransferLock.current = true;
     setShoppingBusy(true);
     const failed: string[] = [];
+    const removedIds: string[] = [];
+    const workingItems = [...items];
     for (const entry of selected) {
-      let target = entry.inventory_item_id ? items.find(item => item.id === entry.inventory_item_id) : undefined;
-      if (!target && entry.barcode) target = items.find(item => item.barcode === entry.barcode);
-      if (!target) target = items.find(item => item.name.trim().toLocaleLowerCase() === entry.name.trim().toLocaleLowerCase() && item.unit === entry.unit);
+      let target = entry.inventory_item_id ? workingItems.find(item => item.id === entry.inventory_item_id) : undefined;
+      if (!target && entry.barcode) target = workingItems.find(item => item.barcode === entry.barcode);
+      if (!target) target = workingItems.find(item => item.name.trim().toLocaleLowerCase() === entry.name.trim().toLocaleLowerCase() && item.unit === entry.unit);
       const now = new Date().toISOString();
       const saved: InventoryItem = target ? {
         ...target, quantity: target.quantity + Number(entry.quantity), barcode: target.barcode || entry.barcode || "",
@@ -220,7 +228,6 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
         barcode: saved.barcode || null, notes: saved.notes || null, pzn: saved.pzn || null, updated_at: now,
       });
       if (error) { failed.push(`${entry.name}: ${error.message}`); continue; }
-      setItems(current => target ? current.map(item => item.id === target!.id ? saved : item) : [saved, ...current]);
       if (saved.barcode) {
         const { error: catalogError } = await supabase.from("household_products").upsert({
           household_id: householdId, barcode: saved.barcode, name: saved.name, description: saved.description || null,
@@ -229,10 +236,26 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
         if (catalogError) console.error("Product catalog update failed", catalogError);
       }
       const { error: deleteError } = await supabase.from("shopping_list_items").delete().eq("id", entry.id).eq("household_id", householdId);
-      if (deleteError) failed.push(`${entry.name}: ${deleteError.message}`);
+      if (deleteError) {
+        failed.push(`${entry.name}: ${deleteError.message}`);
+        continue;
+      }
+      removedIds.push(entry.id);
+      const targetIndex = target ? workingItems.findIndex(item => item.id === target!.id) : -1;
+      if (targetIndex >= 0) workingItems[targetIndex] = saved;
+      else workingItems.unshift(saved);
+      setItems([...workingItems]);
+      // Remove each successfully processed row immediately so it cannot be submitted again.
+      setShoppingEntries(current => current.filter(item => item.id !== entry.id));
     }
+    shoppingTransferLock.current = false;
     setShoppingBusy(false);
     if (failed.length) window.alert((language === "de" ? "Einige Einträge konnten nicht vollständig übernommen werden:\n" : "Some entries could not be fully transferred:\n") + failed.join("\n"));
+    // The selected page is persisted, so a full refresh returns to the shopping list.
+    if (removedIds.length) {
+      localStorage.setItem("lager-current-page", JSON.stringify("shopping"));
+      window.location.reload();
+    }
   }
 
   async function toggleShoppingEntry(entry: ShoppingEntry) {
@@ -610,6 +633,7 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   ];
 
   function goTo(next: Page) {
+    localStorage.setItem("lager-current-page", JSON.stringify(next));
     setPage(next);
     setMobileNav(false);
     setSearch("");
@@ -717,8 +741,8 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
             <section className="panel full-panel shopping-panel">
               <form className="shopping-add-form" onSubmit={event => { event.preventDefault(); void addShoppingEntry(shoppingName, Number(shoppingQuantity) || 1, "Stück", "", null, { barcode: shoppingBarcode, ...shoppingPendingMetadata }); }}><label>{language === "de" ? "Artikel" : "Item"}<input required value={shoppingName} onChange={event => setShoppingName(event.target.value)} placeholder={language === "de" ? "z. B. Milch" : "e.g. Milk"}/></label><label>{language === "de" ? "Menge" : "Quantity"}<input type="number" min="0.01" step="any" value={shoppingQuantity} onChange={event => setShoppingQuantity(event.target.value)}/></label><button type="button" className="secondary-button" disabled={shoppingBusy} onClick={() => { setScannerTarget("shopping"); setScannerOpen(true); }} title={language === "de" ? "Barcode scannen" : "Scan barcode"}><ScanBarcode size={17}/></button><button className="primary-button" type="submit" disabled={shoppingBusy || !shoppingName.trim()}><Plus size={17}/>{language === "de" ? "Hinzufügen" : "Add"}</button></form><div className="shopping-transfer-row"><button type="button" className="primary-button" disabled={shoppingBusy || !shoppingEntries.some(entry => entry.completed)} onClick={() => void takeShoppingIntoInventory()}><Check size={17}/>{language === "de" ? "Einkauf übernehmen" : "Transfer purchases"}</button></div>
               <div className="shopping-list-heading"><h2>{language === "de" ? "Offen" : "To buy"}</h2><span>{shoppingEntries.filter(entry => !entry.completed).length}</span></div>
-              {shoppingEntries.filter(entry => !entry.completed).length ? <div className="shopping-entries">{shoppingEntries.filter(entry => !entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked={entry.completed} onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><button type="button" className="icon-button" aria-label={language === "de" ? "Bearbeiten" : "Edit"} onClick={() => void editShoppingEntry(entry)}><Pencil size={17}/></button><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div>)}</div> : <div className="empty-state"><strong>{language === "de" ? "Deine Einkaufsliste ist leer." : "Your shopping list is empty."}</strong><small>{language === "de" ? "Füge Artikel manuell oder aus der Nachkaufübersicht hinzu." : "Add items manually or from the restock overview."}</small></div>}
-              {shoppingEntries.some(entry => entry.completed) && <><div className="shopping-list-heading completed-heading"><h2>{language === "de" ? "Erledigt" : "Completed"}</h2><span>{shoppingEntries.filter(entry => entry.completed).length}</span></div><div className="shopping-entries completed-entries">{shoppingEntries.filter(entry => entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><button type="button" className="icon-button" aria-label={language === "de" ? "Bearbeiten" : "Edit"} onClick={() => void editShoppingEntry(entry)}><Pencil size={17}/></button><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div>)}</div></>}
+              {shoppingEntries.filter(entry => !entry.completed).length ? <div className="shopping-entries">{shoppingEntries.filter(entry => !entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked={entry.completed} onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><div className="shopping-actions"><button type="button" className="icon-button" aria-label={language === "de" ? "Bearbeiten" : "Edit"} onClick={() => void editShoppingEntry(entry)}><Pencil size={17}/></button><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div></div>)}</div> : <div className="empty-state"><strong>{language === "de" ? "Deine Einkaufsliste ist leer." : "Your shopping list is empty."}</strong><small>{language === "de" ? "Füge Artikel manuell oder aus der Nachkaufübersicht hinzu." : "Add items manually or from the restock overview."}</small></div>}
+              {shoppingEntries.some(entry => entry.completed) && <><div className="shopping-list-heading completed-heading"><h2>{language === "de" ? "Erledigt" : "Completed"}</h2><span>{shoppingEntries.filter(entry => entry.completed).length}</span></div><div className="shopping-entries completed-entries">{shoppingEntries.filter(entry => entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><div className="shopping-actions"><button type="button" className="icon-button" aria-label={language === "de" ? "Bearbeiten" : "Edit"} onClick={() => void editShoppingEntry(entry)}><Pencil size={17}/></button><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div></div>)}</div></>}
             </section>
           </>}
 
