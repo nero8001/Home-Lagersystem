@@ -16,6 +16,7 @@ export type InventoryItem = {
   location: string;
   barcode: string;
   notes: string;
+  pzn?: string;
   updatedAt: string;
 };
 
