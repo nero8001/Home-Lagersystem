@@ -389,3 +389,6 @@ tbody tr:last-child td{border-bottom:0}
 .shopping-entry .shopping-check{flex:1 1 auto;min-width:0}
 .shopping-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto;margin-left:auto}
 .shopping-actions .icon-button{flex:0 0 auto}
+.table-sort-button{display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+.table-sort-button:hover{color:var(--teal)}
+.table-sort-button span{font-size:11px;color:var(--teal);font-weight:800}

@@ -837,15 +837,35 @@ function ItemTable({ items, categories, onEdit, onDelete, onChange, onSet, onAdd
   onDelete: (id: string) => void; onChange: (id: string, delta: number) => void;
   onSet: (id: string, value: number) => void; onAddShopping: (item: InventoryItem) => void; tr: (key: Parameters<typeof t>[1]) => string; compact?: boolean;
 }) {
+  type SortKey = "name" | "category" | "quantity" | "status" | "location";
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+  useEffect(() => { setSortKey("name"); setSortDirection("asc"); }, [items]);
   const categoryLabel = (id: string | null) => categories.find(c => c.id === id)?.name ?? "–";
   function status(item: InventoryItem) {
-    if (item.quantity === 0) return { label: tr("empty"), cls: "empty" };
-    if (item.quantity <= item.minQuantity) return { label: tr("low"), cls: "low" };
-    return { label: tr("inStock"), cls: "good" };
+    if (item.quantity === 0) return { label: tr("empty"), cls: "empty", rank: 0 };
+    if (item.quantity <= item.minQuantity) return { label: tr("low"), cls: "low", rank: 1 };
+    return { label: tr("inStock"), cls: "good", rank: 2 };
   }
+  function chooseSort(key: SortKey) {
+    if (sortKey === key) setSortDirection(current => current === "asc" ? "desc" : "asc");
+    else { setSortKey(key); setSortDirection("asc"); }
+  }
+  function sortHeading(key: SortKey, label: string) {
+    return <button type="button" className="table-sort-button" onClick={() => chooseSort(key)}>{label}{sortKey === key && <span aria-hidden="true">{sortDirection === "asc" ? " ↑" : " ↓"}</span>}</button>;
+  }
+  const sortedItems = [...items].sort((a, b) => {
+    let comparison = 0;
+    if (sortKey === "name") comparison = a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+    else if (sortKey === "category") comparison = categoryLabel(a.categoryId).localeCompare(categoryLabel(b.categoryId), undefined, { sensitivity: "base", numeric: true });
+    else if (sortKey === "quantity") comparison = a.quantity - b.quantity;
+    else if (sortKey === "status") comparison = status(a).rank - status(b).rank;
+    else comparison = a.location.localeCompare(b.location, undefined, { sensitivity: "base", numeric: true });
+    return sortDirection === "asc" ? comparison : -comparison;
+  });
   return <div className="table-wrap">
-    <table className="desktop-item-table"><thead><tr><th>{tr("item")}</th>{!compact && <th>{tr("category")}</th>}<th>{tr("quantity")}</th><th>{tr("status")}</th>{!compact && <th>{tr("location")}</th>}<th></th></tr></thead><tbody>{items.map(item => { const state = status(item); return <tr key={item.id}><td><div className="item-cell"><div className="item-icon"><Package size={17}/></div><div><strong>{item.name}</strong><small>{item.description || categoryLabel(item.categoryId)}</small></div></div></td>{!compact && <td className="category-cell">{categoryLabel(item.categoryId)}</td>}<td><div className="quantity-control"><button onClick={() => onChange(item.id, -1)} aria-label="Menge verringern"><Minus size={13}/></button><QuantityInput item={item} label={`${tr("quantity")} ${item.name}`} onCommit={value => onSet(item.id, value)}/><button onClick={() => onChange(item.id, 1)} aria-label="Menge erhöhen"><Plus size={13}/></button><small>{item.unit}</small></div></td><td><span className={`status-pill ${state.cls}`}><span/>{state.label}</span></td>{!compact && <td className="location-cell">{item.location ? <span className="location-content"><MapPin size={13}/>{item.location}</span> : "–"}</td>}<td><div className="row-actions"><button onClick={() => onAddShopping(item)} aria-label="In Einkaufsliste übernehmen" title="In Einkaufsliste übernehmen"><ShoppingCart size={15}/></button><button onClick={() => onEdit(item)} aria-label={tr("edit")} title={tr("edit")}><Pencil size={15}/></button><button onClick={() => onDelete(item.id)} aria-label={tr("delete")} title={tr("delete")}><Trash2 size={15}/></button></div></td></tr>; })}</tbody></table>
-    <div className="mobile-item-list">{items.map(item => { const state = status(item); return <article className="mobile-item-card" key={item.id}>
+    <table className="desktop-item-table"><thead><tr><th>{sortHeading("name", tr("item"))}</th>{!compact && <th>{sortHeading("category", tr("category"))}</th>}<th>{sortHeading("quantity", tr("quantity"))}</th><th>{sortHeading("status", tr("status"))}</th>{!compact && <th>{sortHeading("location", tr("location"))}</th>}<th></th></tr></thead><tbody>{sortedItems.map(item => { const state = status(item); return <tr key={item.id}><td><div className="item-cell"><div className="item-icon"><Package size={17}/></div><div><strong>{item.name}</strong><small>{item.description || categoryLabel(item.categoryId)}</small></div></div></td>{!compact && <td className="category-cell">{categoryLabel(item.categoryId)}</td>}<td><div className="quantity-control"><button onClick={() => onChange(item.id, -1)} aria-label="Menge verringern"><Minus size={13}/></button><QuantityInput item={item} label={`${tr("quantity")} ${item.name}`} onCommit={value => onSet(item.id, value)}/><button onClick={() => onChange(item.id, 1)} aria-label="Menge erhöhen"><Plus size={13}/></button><small>{item.unit}</small></div></td><td><span className={`status-pill ${state.cls}`}><span/>{state.label}</span></td>{!compact && <td className="location-cell">{item.location ? <span className="location-content"><MapPin size={13}/>{item.location}</span> : "–"}</td>}<td><div className="row-actions"><button onClick={() => onAddShopping(item)} aria-label="In Einkaufsliste übernehmen" title="In Einkaufsliste übernehmen"><ShoppingCart size={15}/></button><button onClick={() => onEdit(item)} aria-label={tr("edit")} title={tr("edit")}><Pencil size={15}/></button><button onClick={() => onDelete(item.id)} aria-label={tr("delete")} title={tr("delete")}><Trash2 size={15}/></button></div></td></tr>; })}</tbody></table>
+    <div className="mobile-item-list">{sortedItems.map(item => { const state = status(item); return <article className="mobile-item-card" key={item.id}>
       <div className="mobile-item-top"><div className="item-icon"><Package size={19}/></div><div className="mobile-item-heading"><strong>{item.name}</strong><small>{compact ? (item.description || categoryLabel(item.categoryId)) : categoryLabel(item.categoryId)}{!compact && item.location ? ` · ${item.location}` : ""}</small></div>
       <details className="mobile-item-menu"><summary aria-label={tr("edit")}><MoreVertical size={19}/></summary><div className="mobile-item-menu-pop"><button type="button" onClick={() => onEdit(item)}><Pencil size={14}/>{tr("edit")}</button><button type="button" onClick={() => onDelete(item.id)}><Trash2 size={14}/>{tr("delete")}</button></div></details></div>
       <div className="mobile-item-bottom"><div className="mobile-quantity"><span>{tr("quantity")}</span><div className="quantity-control"><button onClick={() => onChange(item.id, -1)} aria-label="Menge verringern"><Minus size={14}/></button><QuantityInput item={item} label={`${tr("quantity")} ${item.name}`} onCommit={value => onSet(item.id, value)}/><button onClick={() => onChange(item.id, 1)} aria-label="Menge erhöhen"><Plus size={14}/></button><small>{item.unit}</small></div></div><span className={`status-pill ${state.cls}`}><span/>{state.label}</span></div>

@@ -1,6 +1,10 @@
 # Lagerprogramm für Zuhause
 
-## Aktuelle Version: v0.8.4
+## Aktuelle Version: v0.8.5
+
+### v0.8.5 – Sortierung im Lagerbestand
+- Lagerbestand startet standardmäßig nach Artikelnamen A–Z und kehrt nach dem Hinzufügen oder Bearbeiten eines Artikels zur Standardsortierung zurück.
+- Tabellenüberschriften für Artikel, Kategorie, Menge, Status und Lagerort schalten die Sortierung um; erneutes Anklicken kehrt die Reihenfolge um.
 
 ### v0.8.4 – Einkaufsliste und Navigation
 - Bearbeiten- und Löschen-Aktionen bleiben am rechten Rand ausgerichtet.
