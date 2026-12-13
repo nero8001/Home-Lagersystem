@@ -581,7 +581,7 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
       const localQuery = client.from("household_products").select("id,name,brand,barcode,description,image_url").eq("household_id", householdId);
       const localResult = /^[0-9]{8,14}$/.test(query)
         ? await localQuery.eq("barcode", query)
-        : await localQuery.ilike("name", `%${query.replace(/[%_]/g, "\\.ilike("name", `%${query.replace(/[%_]/g, "\\$&")}%`).limit(12)")}%`).limit(100);
+        : await localQuery.ilike("name", `%${query.replace(/[%_]/g, "\\$&")}%`).limit(100);
       const localHits: ProductHit[] = (localResult.data ?? []).map(row => ({
         id: `household-${row.id}`, name: row.name, brand: row.brand ?? "", barcode: row.barcode ?? "",
         description: row.description ?? "", image: row.image_url ?? "", source: "Open Products Facts",
