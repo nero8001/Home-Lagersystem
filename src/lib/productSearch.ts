@@ -49,13 +49,14 @@ async function lookupOpenFacts(base: string, source: ProductSource, barcode: str
 export async function searchProducts(query: string): Promise<{ hits: ProductHit[]; errors: string[] }> {
   const q = query.trim();
   if (!q) return { hits: [], errors: [] };
-  const isBarcode = /^[0-9]{8,14}$/.test(q);
+  const barcode = normalizeBarcode(q);
+  const isBarcode = /^[0-9]{8,14}$/.test(barcode);
   const sources: Array<[string, ProductSource]> = [
     ["https://world.openfoodfacts.org", "Open Food Facts"],
     ["https://world.openbeautyfacts.org", "Open Beauty Facts"],
     ["https://world.openproductsfacts.org", "Open Products Facts"],
   ];
-  const settled = await Promise.allSettled(sources.map(([base, source]) => isBarcode ? lookupOpenFacts(base, source, q) : searchOpenFacts(base, source, q)));
+  const settled = await Promise.allSettled(sources.map(([base, source]) => isBarcode ? lookupOpenFacts(base, source, barcode) : searchOpenFacts(base, source, q)));
   const hits: ProductHit[] = [];
   const errors: string[] = [];
   settled.forEach((result, index) => {
@@ -66,7 +67,7 @@ export async function searchProducts(query: string): Promise<{ hits: ProductHit[
     const needle = q.toLocaleLowerCase();
     hits.push(...curated.filter(item => `${item.name} ${item.brand}`.toLocaleLowerCase().includes(needle)));
   } else {
-    hits.push(...curated.filter(item => item.barcode === q));
+    hits.push(...curated.filter(item => normalizeBarcode(item.barcode) === barcode));
   }
   const seen = new Set<string>();
   return { hits: hits.filter(hit => { const key = `${hit.name.toLowerCase()}|${hit.brand.toLowerCase()}|${hit.barcode}`; if (seen.has(key)) return false; seen.add(key); return true; }), errors };
