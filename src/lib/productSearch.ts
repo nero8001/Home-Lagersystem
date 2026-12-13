@@ -16,7 +16,7 @@ function normalize(row: NonNullable<ApiProduct["product"]> & { code?: string }, 
 }
 
 async function searchOpenFacts(base: string, source: ProductSource, query: string): Promise<ProductHit[]> {
-  const url = `${base}/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=12&fields=code,product_name,product_name_de,brands,quantity,generic_name,generic_name_de,image_front_url,image_url`;
+  const url = `${base}/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=100&page=1&fields=code,product_name,product_name_de,brands,quantity,generic_name,generic_name_de,image_front_url,image_url`;
   const response = await fetch(url, { headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error(`${source}: HTTP ${response.status}`);
   const data = await response.json() as SearchResponse;
