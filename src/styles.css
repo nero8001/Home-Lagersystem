@@ -401,3 +401,18 @@ tbody tr:last-child td{border-bottom:0}
 .shopping-list-management{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .shopping-list-management .secondary-button{min-height:40px;padding:8px 12px}
 @media(max-width:680px){.shopping-list-toolbar{align-items:stretch;flex-direction:column}.shopping-list-toolbar>label{max-width:none;min-width:0}.shopping-list-management{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.shopping-list-management .secondary-button{justify-content:center;padding:8px 6px;font-size:12px;white-space:nowrap}}
+
+
+/* v0.9.1: in-app shopping list dialogs */
+.shopping-list-dialog{width:min(460px,100%);display:grid;gap:4px}
+.shopping-list-name-field{display:grid;gap:8px;color:var(--muted);font-size:12px;font-weight:700}
+.shopping-list-name-field input{width:100%;min-width:0;padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--text);font:inherit;font-size:14px;outline:none}
+.shopping-list-name-field input:focus{border-color:var(--teal);box-shadow:0 0 0 3px color-mix(in srgb,var(--teal) 16%,transparent)}
+.shopping-list-delete-copy{display:grid;gap:8px;padding:8px 0 4px;color:var(--text)}
+.shopping-list-delete-copy p{margin:0;color:var(--muted);font-size:13px}
+.shopping-list-delete-copy strong{font-size:16px;overflow-wrap:anywhere}
+.shopping-list-delete-copy small{color:var(--muted);font-size:11px;line-height:1.55}
+.shopping-list-dialog-error{margin:8px 0 0;padding:10px 12px;border:1px solid #d86b6b55;border-radius:9px;background:#d86b6b12;color:#c65353;font-size:12px;overflow-wrap:anywhere}
+.shopping-list-dialog .modal-actions{margin-top:16px}
+.shopping-list-dialog .danger-button{justify-self:auto}
+@media(max-width:520px){.shopping-list-dialog{padding:18px}.shopping-list-dialog .modal-actions{display:grid;grid-template-columns:1fr 1fr}.shopping-list-dialog .modal-actions button{justify-content:center}}
