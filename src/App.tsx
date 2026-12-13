@@ -30,6 +30,7 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 type HouseholdOption = { id: string; name: string; role: string };
+type ShoppingList = { id: string; name: string };
 type ShoppingEntry = { id: string; name: string; quantity: number; unit: string; location: string; completed: boolean; inventory_item_id: string | null; barcode?: string | null; description?: string | null; notes?: string | null; pzn?: string | null };
 
 function InventoryApp({ user, householdId, householdName, households, onSwitchHousehold, onSignOut }: {
@@ -43,6 +44,8 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   const [language, setLanguage] = useState<Language>(() => readStored("lager-language", "de"));
   const [items, setItems] = useState<InventoryItem[]>(() => readStored("lager-items", demoItems));
   const [shoppingEntries, setShoppingEntries] = useState<ShoppingEntry[]>([]);
+  const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
+  const [activeShoppingListId, setActiveShoppingListId] = useState("");
   const [shoppingName, setShoppingName] = useState("");
   const [shoppingQuantity, setShoppingQuantity] = useState("1");
   const [shoppingBarcode, setShoppingBarcode] = useState("");
@@ -146,21 +149,112 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
     return () => { active = false; void client.removeChannel(channel); };
   }, [householdId, language]);
 
+  // Load all lists for this household. Existing households receive a default list during migration;
+  // this fallback also covers households created after the migration.
   useEffect(() => {
     if (!supabase) return;
     let active = true;
+    setShoppingLists([]);
+    setActiveShoppingListId("");
+    const loadShoppingLists = async () => {
+      const { data, error } = await supabase!.from("shopping_lists")
+        .select("id,name").eq("household_id", householdId).order("created_at", { ascending: true });
+      if (!active) return;
+      if (error) {
+        console.error("Shopping lists load error", error);
+        window.alert(language === "de" ? `Einkaufslisten konnten nicht geladen werden: ${error.message}` : `Could not load shopping lists: ${error.message}`);
+        return;
+      }
+      let lists = (data ?? []) as ShoppingList[];
+      if (lists.length === 0) {
+        const { data: created, error: createError } = await supabase!.from("shopping_lists")
+          .insert({ household_id: householdId, name: language === "de" ? "Einkaufsliste" : "Shopping list" })
+          .select("id,name").single();
+        if (createError) {
+          console.error("Default shopping list creation failed", createError);
+          window.alert(language === "de" ? `Standard-Einkaufsliste konnte nicht erstellt werden: ${createError.message}` : `Could not create default shopping list: ${createError.message}`);
+          return;
+        }
+        lists = [created as ShoppingList];
+      }
+      if (!active) return;
+      setShoppingLists(lists);
+      const stored = localStorage.getItem(`lager-shopping-list-${householdId}`);
+      const selected = lists.find(list => list.id === stored) ?? lists[0];
+      setActiveShoppingListId(selected.id);
+      localStorage.setItem(`lager-shopping-list-${householdId}`, selected.id);
+    };
+    void loadShoppingLists();
+    const channel = supabase.channel(`household-${householdId}-shopping-lists`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "shopping_lists", filter: `household_id=eq.${householdId}` }, () => { void loadShoppingLists(); })
+      .subscribe();
+    return () => { active = false; void supabase!.removeChannel(channel); };
+  }, [householdId, language]);
+
+  useEffect(() => {
+    if (!supabase || !activeShoppingListId) { setShoppingEntries([]); return; }
+    let active = true;
     const loadShopping = async () => {
-      const { data, error } = await supabase!.from("shopping_list_items").select("id,name,quantity,unit,location,completed,inventory_item_id,barcode,description,notes,pzn").eq("household_id", householdId).order("created_at", { ascending: true });
+      const { data, error } = await supabase!.from("shopping_list_items")
+        .select("id,name,quantity,unit,location,completed,inventory_item_id,barcode,description,notes,pzn")
+        .eq("household_id", householdId).eq("list_id", activeShoppingListId).order("created_at", { ascending: true });
       if (!active) return;
       if (error) { console.error("Shopping list load error", error); return; }
       setShoppingEntries((data ?? []) as ShoppingEntry[]);
     };
     void loadShopping();
-    const channel = supabase.channel(`household-${householdId}-shopping`)
+    const channel = supabase.channel(`household-${householdId}-shopping-${activeShoppingListId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "shopping_list_items", filter: `household_id=eq.${householdId}` }, () => { void loadShopping(); })
       .subscribe();
     return () => { active = false; void supabase!.removeChannel(channel); };
-  }, [householdId]);
+  }, [householdId, activeShoppingListId]);
+
+  async function createShoppingList() {
+    if (!supabase) return;
+    const name = window.prompt(language === "de" ? "Name der neuen Einkaufsliste:" : "Name of the new shopping list:");
+    if (!name?.trim()) return;
+    const { data, error } = await supabase.from("shopping_lists")
+      .insert({ household_id: householdId, name: name.trim() }).select("id,name").single();
+    if (error) { window.alert(error.message); return; }
+    const created = data as ShoppingList;
+    setShoppingLists(current => [...current, created]);
+    setActiveShoppingListId(created.id);
+    localStorage.setItem(`lager-shopping-list-${householdId}`, created.id);
+  }
+
+  async function renameShoppingList() {
+    if (!supabase || !activeShoppingListId) return;
+    const current = shoppingLists.find(list => list.id === activeShoppingListId);
+    if (!current) return;
+    const name = window.prompt(language === "de" ? "Neuer Name der Einkaufsliste:" : "New shopping list name:", current.name);
+    if (!name?.trim() || name.trim() === current.name) return;
+    const { error } = await supabase.from("shopping_lists").update({ name: name.trim(), updated_at: new Date().toISOString() })
+      .eq("id", activeShoppingListId).eq("household_id", householdId);
+    if (error) { window.alert(error.message); return; }
+    setShoppingLists(currentLists => currentLists.map(list => list.id === activeShoppingListId ? { ...list, name: name.trim() } : list));
+  }
+
+  async function deleteShoppingList() {
+    if (!supabase || !activeShoppingListId) return;
+    if (shoppingLists.length <= 1) {
+      window.alert(language === "de" ? "Die letzte Einkaufsliste kann nicht gelöscht werden. Erstelle zuerst eine weitere Liste." : "The last shopping list cannot be deleted. Create another list first.");
+      return;
+    }
+    const current = shoppingLists.find(list => list.id === activeShoppingListId);
+    if (!current || !window.confirm(language === "de" ? `Einkaufsliste „${current.name}“ und alle enthaltenen Einträge wirklich löschen?` : `Delete “${current.name}” and all its entries?`)) return;
+    const { error } = await supabase.from("shopping_lists").delete().eq("id", activeShoppingListId).eq("household_id", householdId);
+    if (error) { window.alert(error.message); return; }
+    const remaining = shoppingLists.filter(list => list.id !== activeShoppingListId);
+    setShoppingLists(remaining);
+    setActiveShoppingListId(remaining[0].id);
+    localStorage.setItem(`lager-shopping-list-${householdId}`, remaining[0].id);
+  }
+
+  function switchShoppingList(nextId: string) {
+    if (!shoppingLists.some(list => list.id === nextId)) return;
+    setActiveShoppingListId(nextId);
+    localStorage.setItem(`lager-shopping-list-${householdId}`, nextId);
+  }
 
   async function lookupShoppingBarcode(barcode: string) {
     if (!supabase || !barcode.trim()) return;
@@ -192,7 +286,8 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
   async function addShoppingEntry(name: string, quantity = 1, unit = "Stück", location = "", inventoryItemId: string | null = null, metadata: { barcode?: string; description?: string; notes?: string; pzn?: string } = {}) {
     if (!supabase || !name.trim()) return;
     setShoppingBusy(true);
-    const { error } = await supabase.from("shopping_list_items").insert({ household_id: householdId, name: name.trim(), quantity: Math.max(0.01, quantity), unit, location: location || null, inventory_item_id: inventoryItemId, barcode: metadata.barcode ?? null, description: metadata.description ?? null, notes: metadata.notes ?? null, pzn: metadata.pzn ?? null });
+    if (!activeShoppingListId) { window.alert(language === "de" ? "Bitte warte, bis die Einkaufsliste geladen ist." : "Please wait for the shopping list to load."); return; }
+    const { error } = await supabase.from("shopping_list_items").insert({ household_id: householdId, list_id: activeShoppingListId, name: name.trim(), quantity: Math.max(0.01, quantity), unit, location: location || null, inventory_item_id: inventoryItemId, barcode: metadata.barcode ?? null, description: metadata.description ?? null, notes: metadata.notes ?? null, pzn: metadata.pzn ?? null });
     setShoppingBusy(false);
     if (error) window.alert(language === "de" ? `Artikel konnte nicht hinzugefügt werden: ${error.message}` : `Could not add item: ${error.message}`);
     else { setShoppingName(""); setShoppingQuantity("1"); setShoppingBarcode(""); setShoppingPendingMetadata({ name: "", description: "", notes: "", pzn: "" }); }
@@ -486,7 +581,7 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
       const localQuery = client.from("household_products").select("id,name,brand,barcode,description,image_url").eq("household_id", householdId);
       const localResult = /^[0-9]{8,14}$/.test(query)
         ? await localQuery.eq("barcode", query)
-        : await localQuery.ilike("name", `%${query.replace(/[%_]/g, "\\$&")}%`).limit(12);
+        : await localQuery.ilike("name", `%${query.replace(/[%_]/g, "\\.ilike("name", `%${query.replace(/[%_]/g, "\\$&")}%`).limit(12)")}%`).limit(100);
       const localHits: ProductHit[] = (localResult.data ?? []).map(row => ({
         id: `household-${row.id}`, name: row.name, brand: row.brand ?? "", barcode: row.barcode ?? "",
         description: row.description ?? "", image: row.image_url ?? "", source: "Open Products Facts",
@@ -737,15 +832,28 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
           </>}
 
           {page === "shopping" && <>
-            <div className="page-heading"><div><div className="eyebrow">{tr("shopping").toUpperCase()}</div><h1>{tr("shopping")}</h1><p>{language === "de" ? "Alles für den nächsten Einkauf – gemeinsam im Haushalt synchronisiert." : "Everything for your next shop, synced across your household."}</p></div><button className="secondary-button" type="button" disabled={shoppingBusy || !lowItems.length} onClick={() => { void Promise.all(lowItems.filter(item => !shoppingEntries.some(entry => entry.inventory_item_id === item.id && !entry.completed)).map(item => addShoppingEntry(item.name, Math.max(1, item.minQuantity - item.quantity), item.unit, item.location, item.id))); }}>{language === "de" ? "Nachkaufartikel übernehmen" : "Add restock items"} <Plus size={16}/></button></div>
+            <div className="page-heading"><div><div className="eyebrow">{tr("shopping").toUpperCase()}</div><h1>{tr("shopping")}</h1><p>{language === "de" ? "Verwalte mehrere Einkaufslisten für unterschiedliche Einkäufe und Anlässe." : "Manage separate shopping lists for different shops and occasions."}</p></div><button className="secondary-button" type="button" disabled={shoppingBusy || !lowItems.length} onClick={() => { void Promise.all(lowItems.filter(item => !shoppingEntries.some(entry => entry.inventory_item_id === item.id && !entry.completed)).map(item => addShoppingEntry(item.name, Math.max(1, item.minQuantity - item.quantity), item.unit, item.location, item.id))); }}>{language === "de" ? "Nachkaufartikel übernehmen" : "Add restock items"} <Plus size={16}/></button></div>
             <section className="panel full-panel shopping-panel">
-              <form className="shopping-add-form" onSubmit={event => { event.preventDefault(); void addShoppingEntry(shoppingName, Number(shoppingQuantity) || 1, "Stück", "", null, { barcode: shoppingBarcode, ...shoppingPendingMetadata }); }}><label>{language === "de" ? "Artikel" : "Item"}<input required value={shoppingName} onChange={event => setShoppingName(event.target.value)} placeholder={language === "de" ? "z. B. Milch" : "e.g. Milk"}/></label><label>{language === "de" ? "Menge" : "Quantity"}<input type="number" min="0.01" step="any" value={shoppingQuantity} onChange={event => setShoppingQuantity(event.target.value)}/></label><button type="button" className="secondary-button" disabled={shoppingBusy} onClick={() => { setScannerTarget("shopping"); setScannerOpen(true); }} title={language === "de" ? "Barcode scannen" : "Scan barcode"}><ScanBarcode size={17}/></button><button className="primary-button" type="submit" disabled={shoppingBusy || !shoppingName.trim()}><Plus size={17}/>{language === "de" ? "Hinzufügen" : "Add"}</button></form><div className="shopping-transfer-row"><button type="button" className="primary-button" disabled={shoppingBusy || !shoppingEntries.some(entry => entry.completed)} onClick={() => void takeShoppingIntoInventory()}><Check size={17}/>{language === "de" ? "Einkauf übernehmen" : "Transfer purchases"}</button></div>
+              <div className="shopping-list-toolbar">
+                <label>{language === "de" ? "Aktive Einkaufsliste" : "Active shopping list"}
+                  <select value={activeShoppingListId} onChange={event => switchShoppingList(event.target.value)} disabled={!shoppingLists.length}>
+                    {shoppingLists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
+                  </select>
+                </label>
+                <div className="shopping-list-management">
+                  <button type="button" className="secondary-button" onClick={() => void createShoppingList()}><Plus size={16}/>{language === "de" ? "Neue Liste" : "New list"}</button>
+                  <button type="button" className="secondary-button" onClick={() => void renameShoppingList()} disabled={!activeShoppingListId}><Pencil size={15}/>{language === "de" ? "Umbenennen" : "Rename"}</button>
+                  <button type="button" className="secondary-button" onClick={() => void deleteShoppingList()} disabled={!activeShoppingListId || shoppingLists.length <= 1}><Trash2 size={15}/>{language === "de" ? "Löschen" : "Delete"}</button>
+                </div>
+              </div>
+              <form className="shopping-add-form" onSubmit={event => { event.preventDefault(); void addShoppingEntry(shoppingName, Number(shoppingQuantity) || 1, "Stück", "", null, { barcode: shoppingBarcode, ...shoppingPendingMetadata }); }}><label>{language === "de" ? "Artikel" : "Item"}<input required value={shoppingName} onChange={event => setShoppingName(event.target.value)} placeholder={language === "de" ? "z. B. Milch" : "e.g. Milk"}/></label><label>{language === "de" ? "Menge" : "Quantity"}<input type="number" min="0.01" step="any" value={shoppingQuantity} onChange={event => setShoppingQuantity(event.target.value)}/></label><button type="button" className="secondary-button" disabled={shoppingBusy} onClick={() => { setScannerTarget("shopping"); setScannerOpen(true); }} title={language === "de" ? "Barcode scannen" : "Scan barcode"}><ScanBarcode size={17}/></button><button className="primary-button" type="submit" disabled={shoppingBusy || !shoppingName.trim() || !activeShoppingListId}><Plus size={17}/>{language === "de" ? "Hinzufügen" : "Add"}</button></form>
+              <div className="shopping-transfer-row"><button type="button" className="primary-button" disabled={shoppingBusy || !shoppingEntries.some(entry => entry.completed)} onClick={() => void takeShoppingIntoInventory()}><Check size={17}/>{language === "de" ? "Einkauf übernehmen" : "Transfer purchases"}</button></div>
               <div className="shopping-list-heading"><h2>{language === "de" ? "Offen" : "To buy"}</h2><span>{shoppingEntries.filter(entry => !entry.completed).length}</span></div>
-              {shoppingEntries.filter(entry => !entry.completed).length ? <div className="shopping-entries">{shoppingEntries.filter(entry => !entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked={entry.completed} onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><div className="shopping-actions"><button type="button" className="icon-button" aria-label={language === "de" ? "Bearbeiten" : "Edit"} onClick={() => void editShoppingEntry(entry)}><Pencil size={17}/></button><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div></div>)}</div> : <div className="empty-state"><strong>{language === "de" ? "Deine Einkaufsliste ist leer." : "Your shopping list is empty."}</strong><small>{language === "de" ? "Füge Artikel manuell oder aus der Nachkaufübersicht hinzu." : "Add items manually or from the restock overview."}</small></div>}
+              {shoppingEntries.filter(entry => !entry.completed).length ? <div className="shopping-entries">{shoppingEntries.filter(entry => !entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked={entry.completed} onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><div className="shopping-actions"><button type="button" className="icon-button" aria-label={language === "de" ? "Bearbeiten" : "Edit"} onClick={() => void editShoppingEntry(entry)}><Pencil size={17}/></button><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div></div>)}</div> : <div className="empty-state"><strong>{language === "de" ? "Diese Einkaufsliste ist leer." : "This shopping list is empty."}</strong><small>{language === "de" ? "Füge Artikel manuell oder aus der Nachkaufübersicht hinzu." : "Add items manually or from the restock overview."}</small></div>}
               {shoppingEntries.some(entry => entry.completed) && <><div className="shopping-list-heading completed-heading"><h2>{language === "de" ? "Erledigt" : "Completed"}</h2><span>{shoppingEntries.filter(entry => entry.completed).length}</span></div><div className="shopping-entries completed-entries">{shoppingEntries.filter(entry => entry.completed).map(entry => <div className="shopping-entry" key={entry.id}><label className="shopping-check"><input type="checkbox" checked onChange={() => void toggleShoppingEntry(entry)}/><span><strong>{entry.name}</strong><small>{entry.quantity} {entry.unit}{entry.location ? ` · ${entry.location}` : ""}</small></span></label><div className="shopping-actions"><button type="button" className="icon-button" aria-label={language === "de" ? "Bearbeiten" : "Edit"} onClick={() => void editShoppingEntry(entry)}><Pencil size={17}/></button><button type="button" className="icon-button" aria-label={language === "de" ? "Entfernen" : "Remove"} onClick={() => void deleteShoppingEntry(entry.id)}><Trash2 size={17}/></button></div></div>)}</div></>}
             </section>
           </>}
-
+          
           {page === "settings" && <><div className="page-heading"><div><div className="eyebrow">{tr("settings").toUpperCase()}</div><h1>{tr("settings")}</h1><p>{language === "de" ? "Passe deine Lagerverwaltung an." : "Customize your inventory app."}</p></div></div><section className="panel settings-panel"><div className="setting-row"><div><strong>{tr("language")}</strong><small>Deutsch / English</small></div><select value={language} onChange={e => setLanguage(e.target.value as Language)}><option value="de">Deutsch</option><option value="en">English</option></select></div><div className="setting-row"><div><strong>{tr("darkMode")}</strong><small>{language === "de" ? "Dunkle Oberfläche aktivieren" : "Enable dark appearance"}</small></div><button className="secondary-button" onClick={() => setDark(!dark)}>{dark ? <Sun size={17}/> : <Moon size={17}/>} {dark ? "Light" : "Dark"}</button></div><div className="setting-row"><div><strong>Produktbilder</strong><small>{language === "de" ? "Produktbilder in Suche und Vorschau anzeigen" : "Show product images in search and previews"}</small></div><label className="switch-control"><input type="checkbox" checked={showProductImages} onChange={e => setShowProductImages(e.target.checked)}/><span className="switch-slider"/></label></div><div className="setting-row"><div><strong>Supabase</strong><small>{language === "de" ? "Deine Daten werden mit diesem Haushalt synchronisiert." : "Your data is synced with this household."}</small></div><span className="connection-pill connected">Connected</span></div></section>
 <section className="panel settings-panel household-panel"><h2>{householdName}</h2><p>{language === "de" ? "Mitglieder und Zugriffsrechte dieses Haushalts verwalten." : "Manage this household's members and access."}</p>
 {isOwner && <div className="invite-box"><h3>{language === "de" ? "Haushaltseinstellungen" : "Household settings"}</h3><label>{language === "de" ? "Haushaltsname" : "Household name"}<input value={householdNameEdit} maxLength={80} onChange={e => setHouseholdNameEdit(e.target.value)}/></label><button className="secondary-button" type="button" disabled={!householdNameEdit.trim() || householdNameEdit.trim() === householdName} onClick={() => void renameHousehold()}>{language === "de" ? "Namen speichern" : "Save name"}</button></div>}

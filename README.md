@@ -1,6 +1,12 @@
 # Lagerprogramm für Zuhause
 
-## Aktuelle Version: v0.8.5
+## Aktuelle Version: v0.9.0
+
+### v0.9.0 – Mehrere Einkaufslisten und erweiterte Produktsuche
+- Mehrere Einkaufslisten pro Haushalt erstellen, wechseln, umbenennen und löschen; die letzte Liste bleibt erhalten.
+- Bestehende Einträge werden bei der Supabase-Migration automatisch einer Standard-Einkaufsliste zugeordnet.
+- Produktsuche erweitert auf bis zu 100 Treffer je Open-Facts-Datenbank sowie bis zu 100 lokale Produktdatensätze.
+- Neue Supabase-Migration: `supabase/multiple_shopping_lists.sql` (einmalig im SQL Editor ausführen).
 
 ### v0.8.5 – Sortierung im Lagerbestand
 - Lagerbestand startet standardmäßig nach Artikelnamen A–Z und kehrt nach dem Hinzufügen oder Bearbeiten eines Artikels zur Standardsortierung zurück.
