@@ -23,13 +23,27 @@ async function searchOpenFacts(base: string, source: ProductSource, query: strin
   return (data.products ?? []).map(row => normalize(row, source)).filter((item): item is ProductHit => Boolean(item));
 }
 
+function normalizeBarcode(value: string): string {
+  return value.replace(/[^0-9]/g, "").replace(/^0+(?=\\d{8,})/, "");
+}
+
 async function lookupOpenFacts(base: string, source: ProductSource, barcode: string): Promise<ProductHit[]> {
-  const apiVersion = source === "Open Food Facts" ? "v3" : "v2";
-  const response = await fetch(`${base}/api/${apiVersion}/product/${encodeURIComponent(barcode)}.json`, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error(`${source}: HTTP ${response.status}`);
-  const data = await response.json() as ApiProduct & { status?: number };
-  const hit = data.status === 1 && data.product ? normalize({ ...data.product, code: data.code ?? barcode }, source) : null;
-  return hit ? [hit] : [];
+  const requested = normalizeBarcode(barcode);
+  const headers = { Accept: "application/json" };
+  const directResponse = await fetch(`${base}/api/v2/product/${encodeURIComponent(barcode)}.json`, { headers });
+  if (directResponse.ok) {
+    const data = await directResponse.json() as ApiProduct & { status?: number };
+    const hit = data.status === 1 && data.product
+      ? normalize({ ...data.product, code: data.code ?? barcode }, source)
+      : null;
+    if (hit && normalizeBarcode(hit.barcode) === requested) return [hit];
+  }
+
+  // Some Open Facts instances index EAN/UPC values in search but do not return
+  // them consistently through the direct product endpoint. Fall back to search
+  // and accept only an exact normalized barcode match.
+  const searched = await searchOpenFacts(base, source, barcode);
+  return searched.filter(hit => normalizeBarcode(hit.barcode) === requested);
 }
 
 export async function searchProducts(query: string): Promise<{ hits: ProductHit[]; errors: string[] }> {
