@@ -24,7 +24,7 @@ async function searchOpenFacts(base: string, source: ProductSource, query: strin
 }
 
 function normalizeBarcode(value: string): string {
-  return value.replace(/[^0-9]/g, "").replace(/^0+(?=\\d{8,})/, "");
+  return value.replace(/[^0-9]/g, "");
 }
 
 async function lookupOpenFacts(base: string, source: ProductSource, barcode: string): Promise<ProductHit[]> {
