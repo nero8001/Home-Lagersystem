@@ -1,6 +1,6 @@
 # Lagerprogramm für Zuhause
 
-## Aktuelle Version: v0.9.0
+## Aktuelle Version: v0.9.1
 
 ### v0.9.0 – Mehrere Einkaufslisten und erweiterte Produktsuche
 - Mehrere Einkaufslisten pro Haushalt erstellen, wechseln, umbenennen und löschen; die letzte Liste bleibt erhalten.
@@ -34,3 +34,8 @@
 - Lagerbestand nach Artikelname, Beschreibung, Barcode und Lagerort durchsuchen.
 - Nach Kategorien inklusive Unterkategorien und nach Lagerorten filtern.
 - Bestände mit „Nachkaufen“, „Wird knapp“ und „Aufgebraucht“ gezielt anzeigen.
+
+
+### v0.9.1
+- Einkaufsliste erstellen, umbenennen und löschen über einheitliche App-Dialoge statt Browser-Pop-ups.
+- Barcode-Suche mit direktem Produktabruf und exaktem Such-Fallback über Open Facts verbessert.
