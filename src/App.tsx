@@ -292,7 +292,8 @@ function InventoryApp({ user, householdId, householdName, households, onSwitchHo
       let metadata = data ? { name: data.name as string, description: (data.description ?? "") as string, notes: (data.notes ?? "") as string, pzn: (data.pzn ?? "") as string } : null;
       if (!metadata) {
         const result = await searchProducts(barcode);
-        const hit = result.hits.find(item => item.barcode === barcode) ?? result.hits[0];
+        const normalizedBarcode = barcode.replace(/[^0-9]/g, "");
+        const hit = result.hits.find(item => item.barcode.replace(/[^0-9]/g, "") === normalizedBarcode);
         if (hit) metadata = { name: hit.name, description: hit.description ?? "", notes: hit.brand ? `Marke: ${hit.brand}` : "", pzn: "" };
       }
       if (metadata) {
