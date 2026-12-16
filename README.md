@@ -1,6 +1,6 @@
 # Lagerprogramm für Zuhause
 
-## Aktuelle Version: v0.9.1
+## Aktuelle Version: v0.9.2
 
 ### v0.9.0 – Mehrere Einkaufslisten und erweiterte Produktsuche
 - Mehrere Einkaufslisten pro Haushalt erstellen, wechseln, umbenennen und löschen; die letzte Liste bleibt erhalten.
@@ -36,6 +36,12 @@
 - Bestände mit „Nachkaufen“, „Wird knapp“ und „Aufgebraucht“ gezielt anzeigen.
 
 
-### v0.9.1
+### v0.9.2
 - Einkaufsliste erstellen, umbenennen und löschen über einheitliche App-Dialoge statt Browser-Pop-ups.
 - Barcode-Suche mit direktem Produktabruf und exaktem Such-Fallback über Open Facts verbessert.
+
+
+### v0.9.2
+- Kategorie-Auswahllisten zeigen Kategorien hierarchisch unter ihren übergeordneten Kategorien.
+- Einkaufsliste: optionales Gewichts-/Packungsgrößenfeld, das nur bei Eingabe als Zusatzinfo angezeigt wird.
+- Neue Supabase-Migration: `supabase/shopping_item_weight.sql`.
