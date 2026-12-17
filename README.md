@@ -1,6 +1,6 @@
 # Lagerprogramm für Zuhause
 
-## Aktuelle Version: v0.9.2
+## Aktuelle Version: v0.9.3
 
 ### v0.9.0 – Mehrere Einkaufslisten und erweiterte Produktsuche
 - Mehrere Einkaufslisten pro Haushalt erstellen, wechseln, umbenennen und löschen; die letzte Liste bleibt erhalten.
@@ -45,3 +45,8 @@
 - Kategorie-Auswahllisten zeigen Kategorien hierarchisch unter ihren übergeordneten Kategorien.
 - Einkaufsliste: optionales Gewichts-/Packungsgrößenfeld, das nur bei Eingabe als Zusatzinfo angezeigt wird.
 - Neue Supabase-Migration: `supabase/shopping_item_weight.sql`.
+
+
+### v0.9.3
+- Mobile Einkaufsliste: Artikel-, Mengen- und Gewichtsangaben werden untereinander und ohne Überlauf dargestellt.
+- Barcode-Scan und Hinzufügen sind auf kleinen Bildschirmen kompakt in einer eigenen Aktionszeile angeordnet.
