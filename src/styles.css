@@ -420,3 +420,57 @@ tbody tr:last-child td{border-bottom:0}
 .shopping-add-form{grid-template-columns:minmax(0,1fr) 120px minmax(150px,190px) auto auto}
 .shopping-add-form .shopping-weight-field{min-width:0}
 @media(max-width:600px){.shopping-add-form .shopping-weight-field{grid-column:1/-1}}
+
+
+/* v0.9.3: mobile shopping form layout */
+@media (max-width: 600px) {
+  .shopping-panel { min-width: 0; overflow: hidden; }
+  .shopping-add-form {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr) 56px;
+    gap: 14px 10px;
+    align-items: end;
+  }
+  .shopping-add-form > label {
+    grid-column: 1 / -1;
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .shopping-add-form > label input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 12px 13px;
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .shopping-add-form .shopping-scan-button {
+    grid-column: 1;
+    grid-row: auto;
+    width: 56px;
+    min-width: 56px;
+    min-height: 48px;
+    justify-content: center;
+    padding: 10px;
+  }
+  .shopping-add-form .shopping-submit-button {
+    grid-column: 2;
+    grid-row: auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    justify-content: center;
+    padding: 10px 12px;
+    white-space: nowrap;
+  }
+}
